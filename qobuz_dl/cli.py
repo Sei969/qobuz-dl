@@ -227,6 +227,8 @@ def _reset_config(config_file):
     config["qobuz"]["lyrics_sources"] = "qobuz,lrclib,genius"
     config["qobuz"]["multi_value_tags"] = "false"
     config["qobuz"]["legacy_charmap"] = "false"
+    config["qobuz"]["interactive_sort_date"] = "false"
+    config["qobuz"]["interactive_skip_quality"] = "false"
     config["qobuz"]["blacklist"] = "blacklist.txt"
 
     logging.info(f"{YELLOW}Getting tokens. Please wait...{OFF}")
@@ -500,6 +502,7 @@ def main():
         blacklist_config = config.get(section, "blacklist", fallback="blacklist.txt")
         playlist_as_albums_config = config.getboolean(section, "playlist_as_albums", fallback=False)
         interactive_sort_date_config = config.getboolean(section, "interactive_sort_date", fallback=False)
+        interactive_skip_quality_config = config.getboolean(section, "interactive_skip_quality", fallback=False)
         
         app_id = config.get(section, "app_id")
         secrets = [s for s in config.get(section, "secrets").split(",") if s]
@@ -658,6 +661,7 @@ def main():
         arguments.quality,
         arguments.embed_art or embed_art,
         interactive_sort_date=getattr(arguments, 'sort_date', False) or interactive_sort_date_config,
+        interactive_skip_quality=getattr(arguments, 'skip_quality', False) or interactive_skip_quality_config,
         ignore_singles_eps=arguments.albums_only or albums_only,
         no_m3u_for_playlists=arguments.no_m3u or no_m3u,
         quality_fallback=not (arguments.no_fallback or no_fallback),

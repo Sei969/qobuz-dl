@@ -178,3 +178,24 @@ def get_stats(db_path):
             return [row[0] for row in cursor.fetchall()]
     except sqlite3.Error:
         return []
+        
+def get_downloaded_ids(db_path):
+    """
+    Retrieves all downloaded item IDs currently stored in the local database.
+
+    Args:
+        db_path (str): The file path to the SQLite database.
+
+    Returns:
+        set: A set of string Qobuz item IDs present in the database.
+             Returns an empty set if db_path is None or on database error.
+    """
+    if not db_path:
+        return set()
+    try:
+        with sqlite3.connect(db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT DISTINCT id FROM downloads")
+            return {str(row[0]) for row in cursor.fetchall()}
+    except sqlite3.Error:
+        return set()

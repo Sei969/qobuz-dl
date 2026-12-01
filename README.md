@@ -78,7 +78,9 @@ Seamlessly bridge your mobile listening habits with your local offline library. 
 * **Next-Gen Questionary UI (Python 3.15 & Windows Ready):** The interactive terminal engine has been completely migrated from legacy `pick` (`windows-curses`) to **`Questionary` (`prompt_toolkit`)**. This guarantees 100% native compatibility with **Python 3.15+** across Windows, macOS, and Linux, featuring custom high-contrast styling and CJK/East-Asian wide-character column alignment.
 * **Zero-Typing Workflow:** Fetch your private library with a single click without ever leaving the terminal.
 * **Massive Batch Downloading:** Use the `Spacebar` to multi-select dozens of your favorite releases from the clean, minimalist UI and queue them all up for download in seconds.
-* **Smart Release Filter & Cherry-Picking:** When fetching an artist's discography, the engine runs a blazing-fast local heuristic algorithm to categorize releases (Albums, EPs, Singles, Live). It presents a two-stage UI: first, filter out unwanted macro-categories (e.g., skip all Singles). Second, a cherry-picking menu allows you to multi-select specific titles by name and release year, letting you easily skip unwanted duplicates like "Deluxe" or "Remastered" editions before the download even begins, saving massive amounts of time and storage.
+* **Smart Release Filter, Official Discography Isolation & Cherry-Picking:** When fetching an artist's discography, the engine automatically separates official main-artist releases from covers, tributes, and composer-only "Other" appearances (0 extra API calls), excluding clutter by default while still letting you opt in via a dedicated `Include Other / Covers / Appearances` toggle (with performer names prefixed for clarity). It presents a two-stage UI: first, filter by macro-categories (Albums, EPs, Singles, Live, Compilations); second, cherry-pick specific titles by name and release year to easily skip unwanted duplicates like "Deluxe" or "Remastered" editions before downloading.
+* **Interactive Database Indicators (`[DOWNLOADED]`):** Instant $O(1)$ cross-referencing against your local SQLite database appends a `[DOWNLOADED]` badge directly inside interactive search results, Favorites, and artist cherry-picking menus, letting you spot releases already in your library at a glance (disabled automatically when using `--no-db`).
+* **Smart Quality Prompt & Auto-Skip (`-sq` / `interactive_skip_quality`):** The interactive quality selector automatically pre-highlights your configured `default_quality` from `config.ini`. Want to skip the quality menu entirely? Pass `-sq` / `--skip-quality` via CLI or set `interactive_skip_quality = true` in `config.ini` to immediately use your default quality.
 
 ### 🌉 Last.fm Smart Integration & Interactive Mode
 Seamlessly bridge your Last.fm world with Qobuz. Download your personalized playlists and "Loved Tracks" with ease. 
@@ -182,6 +184,9 @@ lyrics_sources = qobuz,lrclib,genius
 
 # Set to 'true' to automatically sort interactive search results (Albums/Tracks) by release date descending
 interactive_sort_date = false
+
+# Set to 'true' to skip the quality selection prompt in interactive mode and automatically use default_quality
+interactive_skip_quality = false
 
 # Set to 'true' to strictly disable ReplayGain volume tags for bit-perfect hardware playback
 no_replaygain_tag = true
@@ -338,10 +343,10 @@ python -m qobuz_dl dl https://play.qobuz.com/artist/2038380 --multiple-disc-one-
 ```
 
 **Interactive Mode (Fun Mode) & Cherry-Picking:**
-Launch the interactive UI to browse the Qobuz catalog or your private Favorites directly from the terminal. When searching for Artists, the engine will prompt you to filter by release type, followed by a detailed cherry-picking menu to select exactly which specific albums or versions you want to download. Use `Space` to multi-select.
-*(Tip: Add the `-sd` or `--sort-date` flag to automatically sort Albums and Tracks by release date, from newest to oldest!)*
+Launch the interactive UI to browse the Qobuz catalog or your private Favorites directly from the terminal. Already-downloaded items are automatically tagged with `[DOWNLOADED]` from your local database. When searching for Artists, covers and third-party "Other" appearances are excluded by default (with an optional toggle to include them), followed by release-type filtering and a cherry-picking menu to select specific albums or versions. Use `Space` to multi-select.
+*(Tip: Add `-sd` / `--sort-date` to sort Albums and Tracks newest-first, and `-sq` / `--skip-quality` to skip the quality prompt and use your `config.ini` default!)*
 ```bash
-python -m qobuz_dl fun -sd -l 10
+python -m qobuz_dl fun -sd -sq -l 10
 ```
 
 **Audiophile Purist Mode (No ReplayGain):**

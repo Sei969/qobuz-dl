@@ -36,6 +36,13 @@ def fun_args(subparsers, default_limit):
         action="store_true",
         help="sort interactive search results by release date descending (newest first)",
     )
+    interactive.add_argument(
+        "-sq",
+        "--skip-quality",
+        dest="skip_quality",
+        action="store_true",
+        help="skip the interactive quality prompt and use the default quality from config.ini or -q",
+    )
         
     return interactive
 

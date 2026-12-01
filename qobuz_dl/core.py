@@ -12,7 +12,7 @@ from qobuz_dl.bundle import Bundle
 from qobuz_dl import downloader, qopy
 from qobuz_dl.color import CYAN, OFF, RED, YELLOW, DF, RESET, GREEN
 from qobuz_dl.exceptions import NonStreamable
-from qobuz_dl.db import create_db, handle_download_id
+from qobuz_dl.db import create_db, handle_download_id, get_downloaded_ids
 from qobuz_dl.utils import (
     get_url_info,
     make_m3u,
@@ -72,6 +72,44 @@ def _align_text(text, width):
     return text + " " * (width - disp_len)
 # ----------------------------------
 
+
+def _is_main_artist_release(item: dict, artist_id, artist_name: str) -> bool:
+    """
+    Determines whether a release returned by artist/get belongs to the requested
+    artist as a primary/main artist, excluding covers, tributes, or composer-only credits.
+
+    Args:
+        item (dict): Album metadata dictionary from the Qobuz API.
+        artist_id (str | int): The target Qobuz artist ID.
+        artist_name (str): The target artist's display name.
+
+    Returns:
+        bool: True if the requested artist is a main artist on the release, False otherwise.
+    """
+    target_id = str(artist_id or "").strip()
+    target_name = str(artist_name or "").strip().casefold()
+
+    primary = item.get("artist") or {}
+    primary_id = str(primary.get("id") or "").strip()
+    primary_name = str(primary.get("name") or "").strip().casefold()
+
+    if target_id and primary_id == target_id:
+        return True
+
+    for art in item.get("artists") or []:
+        roles = art.get("roles") or []
+        if "main-artist" in roles:
+            art_id = str(art.get("id") or "").strip()
+            art_name = str(art.get("name") or "").strip().casefold()
+            if (target_id and art_id == target_id) or (target_name and art_name == target_name):
+                return True
+
+    if not primary_id and target_name and primary_name == target_name:
+        return True
+
+    return False
+
+
 WEB_URL = "https://play.qobuz.com/"
 ARTISTS_SELECTOR = "td.chartlist-artist > a"
 TITLE_SELECTOR = "td.chartlist-name > a"
@@ -102,6 +140,7 @@ class QobuzDL:
         lucky_type="album",
         interactive_limit=20,
         interactive_sort_date=False,
+        interactive_skip_quality=False,
         ignore_singles_eps=False,
         no_m3u_for_playlists=False,
         quality_fallback=True,
@@ -162,6 +201,7 @@ class QobuzDL:
         self.lucky_type = lucky_type
         self.interactive_limit = interactive_limit
         self.interactive_sort_date = interactive_sort_date
+        self.interactive_skip_quality = interactive_skip_quality
         self.ignore_singles_eps = ignore_singles_eps
         self.no_m3u_for_playlists = no_m3u_for_playlists
         self.quality_fallback = quality_fallback
@@ -341,24 +381,67 @@ class QobuzDL:
 
             # --- NEW: INTERACTIVE RELEASE TYPE FILTER (LAZY STATIC MENU) ---
             if getattr(self, '_is_interactive_session', False) and url_type == "artist":
-                # 1. Static options for exact Lazy Evaluation
-                options = ["Album", "EP", "Single", "Live", "Compilation"]
-                
-                title_text = (
-                    f"Found {len(items)} total releases for {content_name}.\n"
-                    "Filter by release type [Use arrows to move, Space to select, Enter to confirm]:\n"
-                    "(The exact count per category will be resolved silently during download)"
+                # Separate official artist releases from covers / other appearances locally (0 extra API calls)
+                official_items = [
+                    it for it in items
+                    if _is_main_artist_release(it, item_id, content_name)
+                ]
+                other_items = [
+                    it for it in items
+                    if not _is_main_artist_release(it, item_id, content_name)
+                ]
+
+                choices = [
+                    questionary.Choice(title=opt, value=opt)
+                    for opt in ["Album", "EP", "Single", "Live", "Compilation"]
+                ]
+                if other_items:
+                    other_word = "release" if len(other_items) == 1 else "releases"
+                    choices.append(questionary.Separator())
+                    choices.append(
+                        questionary.Choice(
+                            title=f"Include Other / Covers / Appearances ({len(other_items)} {other_word})",
+                            value="__include_other__",
+                        )
+                    )
+
+                official_word = "release" if len(official_items) == 1 else "releases"
+                count_summary = (
+                    f"Found {len(official_items)} official {official_word}"
+                    + (
+                        f" and {len(other_items)} other/appearances (excluded by default)"
+                        if other_items
+                        else ""
+                    )
+                    + f" for {content_name}."
                 )
-                
+                title_text = (
+                    f"{count_summary}\n"
+                    "Filter by release type [Use arrows to move, Space to select, Enter to confirm]:\n"
+                    "(The exact count per category will be resolved silently before selection)"
+                )
+
                 # Trigger the multiselect UI via Questionary
                 selected_types_raw = questionary.checkbox(
                     title_text,
-                    choices=options,
+                    choices=choices,
                     style=Q_STYLE,
+                    instruction="",
                 ).ask()
-                
+
                 if selected_types_raw:
-                    self.allowed_release_types = [opt.lower() for opt in selected_types_raw]
+                    include_other = "__include_other__" in selected_types_raw
+                    selected_release_types = [
+                        opt.lower() for opt in selected_types_raw if opt != "__include_other__"
+                    ]
+
+                    if include_other and not selected_release_types:
+                        # User chose to browse only Other / Covers / Appearances
+                        items = other_items
+                        self.allowed_release_types = None
+                    else:
+                        items = items if include_other else official_items
+                        self.allowed_release_types = selected_release_types
                 else:
                     # User cancelled or selected nothing
                     self.allowed_release_types = []
@@ -371,7 +454,12 @@ class QobuzDL:
             if content:
                 logger.debug(f"Items in first chunk: {len(content[0].get(type_dict['iterable_key'], {}).get('items', []))}")
             if getattr(self, 'allowed_release_types', None) is not None:
-                logger.info(f"{YELLOW}[*] Evaluating {len(items)} releases (unwanted types will be skipped silently)...{OFF}")
+                if not items:
+                    logger.info(
+                        f"{YELLOW}[*] No release types selected (use <Space> to select before pressing <Enter>). Skipping...{OFF}"
+                    )
+                else:
+                    logger.info(f"{YELLOW}[*] Evaluating {len(items)} releases (unwanted types will be skipped silently)...{OFF}")
             else:
                 logger.info(f"{YELLOW}{len(items)} downloads in queue{OFF}")
             
@@ -442,7 +530,9 @@ class QobuzDL:
             # --- FASE 2: INTERACTIVE MENU ---
             if getattr(self, '_is_interactive_session', False) and url_type == "artist" and valid_items:
                 import time
-                
+
+                downloaded_ids = get_downloaded_ids(self.downloads_db)
+
                 choices = [
                     questionary.Choice(
                         title="==> [ DOWNLOAD ALL FILTERED RELEASES ] <==",
@@ -453,8 +543,22 @@ class QobuzDL:
                     t_title = v_item.get("title") or v_item.get("name") or "Unknown"
                     t_ver = v_item.get("version")
                     t_disp = f"{t_title} ({t_ver})" if t_ver else t_title
+
+                    # Prefix performer name for covers / non-main-artist releases
+                    is_other = not _is_main_artist_release(v_item, item_id, content_name)
+                    if is_other:
+                        other_artist = (v_item.get("artist") or {}).get("name") or ""
+                        if other_artist:
+                            t_disp = f"{other_artist} - {t_disp}"
+
                     t_year = str(v_item.get("release_date_original") or v_item.get("release_date") or "")[:4]
                     label = f"{t_disp} [{t_year}]" if t_year else t_disp
+
+                    if is_other:
+                        label += "  [Other]"
+                    if str(v_item.get("id", "")) in downloaded_ids:
+                        label += "  [DOWNLOADED]"
+
                     choices.append(questionary.Choice(title=label, value=idx))
                     
                 title_text = (
@@ -468,6 +572,7 @@ class QobuzDL:
                     title_text,
                     choices=choices,
                     style=Q_STYLE,
+                    instruction="",
                 ).ask()
                 
                 if not selected_indices:
@@ -732,6 +837,7 @@ class QobuzDL:
             # -------------------------------------
             
             item_list = []
+            downloaded_ids = get_downloaded_ids(self.downloads_db) if not lucky else set()
             
             for i in iterable:
                 if mode_dict["requires_extra"]:
@@ -769,8 +875,9 @@ class QobuzDL:
                     else:
                         quality = "[ CD ] 16b/44.1kHz"
                         
+                    dl_badge = "  [DOWNLOADED]" if str(i.get("id", "")) in downloaded_ids else ""
                     # --- FIX 1 APPLIED BELOW: Removed '│' separators, using 3 spaces ---
-                    text = f"{_align_text(artist, 20)}   {_align_text(title, 35)}   {_align_text(rel_type, 8)}   {year}   {quality}"
+                    text = f"{_align_text(artist, 20)}   {_align_text(title, 35)}   {_align_text(rel_type, 8)}   {year}   {quality}{dl_badge}"
                 else:
                     name = i.get("name", "Unknown")
                     count = i.get("albums_count") if "albums_count" in i else i.get("tracks_count", 0)
@@ -924,20 +1031,35 @@ class QobuzDL:
                     continue
                     
             if final_url_list:
-                desc = "Select [intro] the quality (the quality will be automatically\ndowngraded if the selected is not found)"
-                qualities_choices = [
-                    questionary.Choice(title=q.get("q_string"), value=q.get("q"))
-                    for q in qualities
-                ]
-                selected_quality = questionary.select(
-                    desc,
-                    choices=qualities_choices,
-                    default=qualities_choices[1],
-                    style=Q_STYLE,
-                ).ask()
-                if selected_quality is None:
-                    return
-                self.quality = selected_quality
+                try:
+                    current_quality = int(self.quality)
+                except (TypeError, ValueError):
+                    current_quality = 6
+
+                if self.interactive_skip_quality:
+                    logger.info(
+                        f"{YELLOW}[*] Using configured quality: "
+                        f"{QUALITIES.get(current_quality, current_quality)}{RESET}"
+                    )
+                else:
+                    desc = "Select [intro] the quality (the quality will be automatically\ndowngraded if the selected is not found)"
+                    qualities_choices = [
+                        questionary.Choice(title=q.get("q_string"), value=q.get("q"))
+                        for q in qualities
+                    ]
+                    default_choice = next(
+                        (c for c in qualities_choices if c.value == current_quality),
+                        qualities_choices[1],
+                    )
+                    selected_quality = questionary.select(
+                        desc,
+                        choices=qualities_choices,
+                        default=default_choice,
+                        style=Q_STYLE,
+                    ).ask()
+                    if selected_quality is None:
+                        return
+                    self.quality = selected_quality
 
                 if download:
                     self.download_list_of_urls(final_url_list)
