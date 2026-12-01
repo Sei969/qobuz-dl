@@ -8,7 +8,8 @@ import time
 from qobuz_dl.color import GREEN, RED, YELLOW, CYAN, OFF
 import unicodedata
 
-from mutagen.mp3 import EasyMP3
+from mutagen import MutagenError
+from mutagen.mp3 import EasyMP3, MP3
 from mutagen.flac import FLAC
 
 logger = logging.getLogger(__name__)
@@ -535,3 +536,48 @@ def invalid_chars_to_fullwidth(filename):
     for invalid_char, fullwidth_char in invalid_to_fullwidth.items():
         filename = filename.replace(invalid_char, fullwidth_char)
     return filename
+    
+def is_valid_audio_file(file_path: str, is_mp3: bool = False) -> bool:
+    """
+    Validates that an audio file is non-empty and has a valid format header.
+
+    Performs a lightweight multi-stage integrity check:
+    1. File existence and non-zero size check.
+    2. Format magic bytes verification ('fLaC' for FLAC, ID3/MPEG sync for MP3).
+    3. Structural header verification using Mutagen.
+
+    Args:
+        file_path (str): Path to the local audio file to verify.
+        is_mp3 (bool): Set to True for MP3 files, False for FLAC files.
+
+    Returns:
+        bool: True if the file appears to be a valid, readable audio file; False otherwise.
+    """
+    if not file_path or not os.path.isfile(file_path):
+        return False
+
+    try:
+        if os.path.getsize(file_path) == 0:
+            return False
+
+        with open(file_path, "rb") as audio_file:
+            header = audio_file.read(4)
+
+        if len(header) < 4:
+            return False
+
+        if not is_mp3:
+            if header != b"fLaC":
+                return False
+            audio = FLAC(file_path)
+            return bool(audio.info and audio.info.length > 0)
+        else:
+            has_id3 = header[:3] == b"ID3"
+            has_mpeg_sync = header[0] == 0xFF and (header[1] & 0xE0) == 0xE0
+            if not (has_id3 or has_mpeg_sync):
+                return False
+            audio = MP3(file_path)
+            return bool(audio.info and audio.info.length > 0)
+
+    except (OSError, MutagenError):
+        return False    

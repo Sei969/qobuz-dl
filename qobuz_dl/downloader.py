@@ -21,7 +21,7 @@ import qobuz_dl.metadata as metadata
 from qobuz_dl.color import OFF, GREEN, RED, YELLOW, CYAN
 from qobuz_dl.exceptions import NonStreamable
 from qobuz_dl.settings import QobuzDLSettings
-from qobuz_dl.utils import get_album_artist, clean_filename, label_matches
+from qobuz_dl.utils import get_album_artist, clean_filename, label_matches, is_valid_audio_file
 from qobuz_dl.db import handle_download_id
 from qobuz_dl.constants import DEFAULT_FOLDER, DEFAULT_TRACK, DEFAULT_MULTIPLE_DISC_TRACK, OK_MAX_CHARACTER_LENGTH
 
@@ -799,8 +799,18 @@ class Download:
         final_file = os.path.join(final_dir, _fit_name(final_dir, final_name, extension))
 
         if os.path.exists(final_file):
-            safe_print(f"{CYAN}[*] Skipping: {os.path.basename(final_file)} (Already exists){OFF}")
-            return True
+            if is_valid_audio_file(final_file, is_mp3=is_mp3):
+                safe_print(f"{CYAN}[*] Skipping: {os.path.basename(final_file)} (Already exists){OFF}")
+                return True
+            safe_print(
+                f"{YELLOW}[!] Corrupted or 0-byte file detected: {os.path.basename(final_file)}. "
+                f"Removing and re-downloading...{OFF}"
+            )
+            try:
+                os.remove(final_file)
+            except OSError as e:
+                safe_print(f"{RED}[!] Could not remove corrupted file {os.path.basename(final_file)}: {e}{OFF}")
+                return False
 
         if abort_event.is_set():
             return False
@@ -848,32 +858,55 @@ class Download:
 
             try:
                 fresh_track_dict = get_fresh_url(force_segments=False)
-                
-                # Se la qualità corrente restituisce un sample, salta al tier inferiore
+
+                # Skip to lower tier if current quality returns a sample
                 if fresh_track_dict.get("sample", False):
                     continue
-                
+
+                try:
+                    delivered_fmt = int(fresh_track_dict.get("format_id") or attempt_fmt)
+                except (TypeError, ValueError):
+                    delivered_fmt = attempt_fmt
+                delivered_is_mp3 = (delivered_fmt == 5)
+
                 if "url" in fresh_track_dict:
                     try:
                         tqdm_download(fresh_track_dict["url"], filename, desc, is_parallel=is_parallel)
+                        if abort_event.is_set():
+                            return False
+                        if not is_valid_audio_file(filename, is_mp3=delivered_is_mp3):
+                            if os.path.exists(filename):
+                                os.remove(filename)
+                            raise ValueError("Downloaded audio file failed integrity check (empty or invalid header)")
                         success = True
                         final_fmt = attempt_fmt
                         break
                     except Exception as e:
-                        if abort_event.is_set(): return False
-                        safe_print(f"{YELLOW}[!] Akamai block detected. Activating fallback segmented download...{OFF}")
+                        if abort_event.is_set():
+                            return False
+                        safe_print(f"{YELLOW}[!] Download error or Akamai block detected ({e}). Activating fallback segmented download...{OFF}")
                         fresh_track_dict = get_fresh_url(force_segments=True)
-                
+
                 if "url_template" in fresh_track_dict:
                     tqdm_download_segments(fresh_track_dict, filename, desc, is_parallel=is_parallel)
+                    if abort_event.is_set():
+                        return False
+                    if not is_valid_audio_file(filename, is_mp3=False):
+                        if os.path.exists(filename):
+                            os.remove(filename)
+                        raise ValueError("Remuxed audio file failed integrity check (empty or invalid header)")
                     success = True
                     final_fmt = attempt_fmt
                     break
                 elif not success:
                     raise Exception("No valid format returned by the server.")
 
-            except Exception as e:
-                pass
+            except Exception:
+                if os.path.exists(filename):
+                    try:
+                        os.remove(filename)
+                    except OSError:
+                        pass
 
         if not success and not abort_event.is_set():
             safe_print(f"\n{RED}[!] TRACK {track_no} DEFINITIVELY DISCARDED AFTER ALL DOWNGRADES.{OFF}")
@@ -881,6 +914,11 @@ class Download:
             return False
             
         if abort_event.is_set():
+            if os.path.exists(filename):
+                try:
+                    os.remove(filename)
+                except OSError:
+                    pass
             return False
 
         # Use the format the server actually delivered (e.g. MP3 after falling back from
@@ -902,8 +940,16 @@ class Download:
             )
         except Exception as e:
             safe_print(f"{RED}[!] Error tagging: {e}{OFF}")
-            # The audio is left in the temporary file, which is removed at the end of the
-            # run, so the track failed: the album stays [INCOMPLETE] and is retried next time
+            if os.path.exists(filename):
+                try:
+                    os.remove(filename)
+                except OSError:
+                    pass
+            if os.path.exists(final_file) and not is_valid_audio_file(final_file, is_mp3=is_mp3):
+                try:
+                    os.remove(final_file)
+                except OSError:
+                    pass
             return False
 
         if getattr(self, 'fetch_lyrics', False) and hasattr(self, 'lyrics_engine') and not abort_event.is_set():
@@ -928,6 +974,19 @@ class Download:
                 synced_only=self.synced_lyrics_only,
                 lyrics_sources=getattr(self.settings, 'lyrics_sources', None)
             )
+
+        if not is_valid_audio_file(final_file, is_mp3=is_mp3):
+            safe_print(
+                f"{RED}[!] Integrity check failed: {os.path.basename(final_file)} "
+                f"is empty or corrupted. Removing file.{OFF}"
+            )
+            for leftover in (final_file, filename):
+                if os.path.exists(leftover):
+                    try:
+                        os.remove(leftover)
+                    except OSError:
+                        pass
+            return False
 
         delay_time = getattr(self.settings, 'delay', 0)
             
@@ -1383,7 +1442,10 @@ def tqdm_download(url_or_callable, fname, track_name, is_parallel=False):
             with requests.Session() as s:
                 r = s.get(url, allow_redirects=True, stream=True, headers=headers, timeout=(10, 60))
                 
-                if r.status_code == 416: return 
+                if r.status_code == 416:
+                    if downloaded_size > 0 and os.path.isfile(fname) and os.path.getsize(fname) > 0:
+                        return
+                    raise Exception("HTTP 416: Range not satisfiable on empty download")
                 if r.status_code not in [200, 206]:
                     raise Exception(f"Status Server: {r.status_code}")
 
@@ -1413,10 +1475,15 @@ def tqdm_download(url_or_callable, fname, track_name, is_parallel=False):
                             if not is_parallel:
                                 bar.update(size)
             
+            if downloaded_size == 0:
+                if os.path.exists(fname):
+                    os.remove(fname)
+                raise Exception("Server returned 0 bytes")
             if downloaded_size > total_size > 0:
-                if os.path.exists(fname): os.remove(fname)
+                if os.path.exists(fname):
+                    os.remove(fname)
                 raise Exception(f"Downloaded {downloaded_size} bytes, but the server announced {total_size}")
-            if downloaded_size >= total_size:
+            if total_size == 0 or downloaded_size >= total_size:
                 safe_print(f"{G}  L Completed: {track_name}{O}")
                 return 
 
@@ -1433,9 +1500,10 @@ def tqdm_download(url_or_callable, fname, track_name, is_parallel=False):
                 if os.path.exists(fname): os.remove(fname)
                 raise Exception(f"Definitive timeout after {max_retries} attempts. Last error: {e}")
 
-    if downloaded_size < total_size and not abort_event.is_set():
-        if os.path.exists(fname): os.remove(fname)
-        raise Exception("Incomplete download")
+    if (downloaded_size == 0 or downloaded_size < total_size) and not abort_event.is_set():
+        if os.path.exists(fname):
+            os.remove(fname)
+        raise Exception("Incomplete or empty download")
 
 def _get_title(item_dict):
     """Safely extracts and formats the track/album title."""
@@ -1580,9 +1648,21 @@ def tqdm_download_segments(track_url_dict, fname, track_name, is_parallel=False)
         if not is_parallel:
             safe_print(f" {G}  > Assembling the final FLAC file...{O}")
             
-        remux = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", tmp_fname, "-c:a", "copy", "-f", "flac", fname], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        if remux.returncode != 0:
-            raise ConnectionError(f"FFmpeg remux failed for {fname}")
+        remux = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", tmp_fname, "-c:a", "copy", "-f", "flac", fname],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if remux.returncode != 0 or not os.path.isfile(fname) or os.path.getsize(fname) == 0:
+            if os.path.isfile(fname):
+                try:
+                    os.remove(fname)
+                except OSError:
+                    pass
+            raise ConnectionError(
+                f"FFmpeg remux failed or produced an empty file for {fname}: {remux.stderr.strip()}"
+            )
         
         safe_print(f"{G}  L Completed: {track_name}{O}")
 

@@ -238,7 +238,12 @@ class LyricsEngine:
             f.write(lyrics)
 
     def _inject_metadata(self, file_path, lyrics):
-        if not lyrics: return
+        """Embeds lyrics into FLAC (Vorbis) or MP3 (USLT ID3) metadata safely."""
+        if not lyrics or not file_path or not os.path.isfile(file_path):
+            return False
+        if os.path.getsize(file_path) == 0:
+            return False
+
         ext = os.path.splitext(file_path)[1].lower()
         try:
             if ext == '.flac':
@@ -252,8 +257,12 @@ class LyricsEngine:
                     audio = ID3()
                 audio.add(USLT(encoding=3, lang='eng', desc='', text=lyrics))
                 audio.save(file_path)
-        except Exception:
-            pass
+            else:
+                return False
+            return True
+        except Exception as e:
+            print(f"{YELLOW}    ⚠️ Failed to embed lyrics into {os.path.basename(file_path)}: {e}{OFF}")
+            return False
 
     def _fetch_qobuz_native(self, qobuz_client, track_id):
         try:

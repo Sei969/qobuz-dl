@@ -243,8 +243,8 @@ def _embed_flac_img(root_dir, audio: FLAC):
     else:
         cover_image = multi_emb_image
 
-    if not os.path.isfile(cover_image):
-        logger.debug(f"Cover image not found to embed: {cover_image}")
+    if not os.path.isfile(cover_image) or os.path.getsize(cover_image) == 0:
+        logger.debug(f"Cover image not found or empty to embed: {cover_image}")
         return
 
     try:
@@ -282,8 +282,8 @@ def _embed_id3_img(root_dir, audio: id3.ID3):
     else:
         cover_image = multi_emb_image
 
-    if not os.path.isfile(cover_image):
-        logger.debug(f"Cover image not found to embed: {cover_image}")
+    if not os.path.isfile(cover_image) or os.path.getsize(cover_image) == 0:
+        logger.debug(f"Cover image not found or empty to embed: {cover_image}")
         return
 
     with open(cover_image, "rb") as cover:
@@ -353,8 +353,7 @@ def tag_flac(
         audio.tags.vendor = ""
 
     audio.save(padding=lambda info: 8192)
-    
-    os.rename(filename, final_name)
+    os.replace(filename, final_name)
 
 
 def tag_mp3(filename, root_dir, final_name, d, album, istrack=True, em_image=False, settings: QobuzDLSettings = None, custom_tags: dict = None):
@@ -431,7 +430,7 @@ def tag_mp3(filename, root_dir, final_name, d, album, istrack=True, em_image=Fal
     audio.pop("TSSE", None)
 
     audio.save(filename, v2_version=3)
-    os.rename(filename, final_name)
+    os.replace(filename, final_name)
 
 
 def _get_tags_to_add(qobuz_album: dict, qobuz_item : dict, settings: QobuzDLSettings = None):
