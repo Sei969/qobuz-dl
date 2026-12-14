@@ -845,13 +845,18 @@ class Download:
         qualities_to_try = FALLBACK_TIERS[start_idx:] if self.downgrade_quality else [int(self.quality)]
         success = False
         final_fmt = int(self.quality)
+        sample_hits = 0
+        last_error = None
 
         for attempt_fmt in qualities_to_try:
             if abort_event.is_set():
                 return False
-                
+
             if attempt_fmt != int(self.quality):
-                safe_print(f"{YELLOW}[!] Automatic downgrade: Attempting to save in {TIER_NAMES[attempt_fmt]}...{OFF}")
+                safe_print(
+                    f"{YELLOW}[!] [Track {track_no}] Automatic downgrade: "
+                    f"Attempting to save in {TIER_NAMES[attempt_fmt]}...{OFF}"
+                )
 
             def get_fresh_url(fmt=attempt_fmt, force_segments=False):
                 return self.client.get_track_url(track_metadata["id"], fmt_id=fmt, force_segments=force_segments)
@@ -859,8 +864,9 @@ class Download:
             try:
                 fresh_track_dict = get_fresh_url(force_segments=False)
 
-                # Skip to lower tier if current quality returns a sample
+                # Skip to lower tier if current quality returns a 30s sample
                 if fresh_track_dict.get("sample", False):
+                    sample_hits += 1
                     continue
 
                 try:
@@ -884,7 +890,10 @@ class Download:
                     except Exception as e:
                         if abort_event.is_set():
                             return False
-                        safe_print(f"{YELLOW}[!] Download error or Akamai block detected ({e}). Activating fallback segmented download...{OFF}")
+                        safe_print(
+                            f"{YELLOW}[!] [Track {track_no}] Download error or Akamai block detected ({e}). "
+                            f"Activating fallback segmented download...{OFF}"
+                        )
                         fresh_track_dict = get_fresh_url(force_segments=True)
 
                 if "url_template" in fresh_track_dict:
@@ -901,7 +910,8 @@ class Download:
                 elif not success:
                     raise Exception("No valid format returned by the server.")
 
-            except Exception:
+            except Exception as e:
+                last_error = str(e)
                 if os.path.exists(filename):
                     try:
                         os.remove(filename)
@@ -910,6 +920,18 @@ class Download:
 
         if not success and not abort_event.is_set():
             safe_print(f"\n{RED}[!] TRACK {track_no} DEFINITIVELY DISCARDED AFTER ALL DOWNGRADES.{OFF}")
+            if sample_hits == len(qualities_to_try):
+                safe_print(
+                    f"{YELLOW}[!] Reason: Qobuz returned only 30s sample streams across all tiers "
+                    f"(active paid subscription required, or track restricted in your region).{OFF}"
+                )
+            elif sample_hits > 0:
+                reason = f"Qobuz returned 30s sample streams on {sample_hits}/{len(qualities_to_try)} tiers"
+                if last_error:
+                    reason += f" | Last error: {last_error}"
+                safe_print(f"{YELLOW}[!] Reason: {reason}.{OFF}")
+            elif last_error:
+                safe_print(f"{YELLOW}[!] Last error: {last_error}{OFF}")
             safe_print(f"{YELLOW}[!] Skipping to the next track...{OFF}\n")
             return False
             

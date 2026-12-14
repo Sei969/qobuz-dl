@@ -1,3 +1,3 @@
-__version__ = "2.7.4"
+__version__ = "2.7.5"
 from .qopy import Client
 from .cli import main

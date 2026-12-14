@@ -157,14 +157,30 @@ class Client:
         try:
             # 3. Token validation via a secure user profile request
             user_info = self.api_call("user/get")
-            cred = user_info.get("credential") or user_info.get("user", {}).get("credential", {})
-            self.label = cred.get("parameters", {}).get("short_label", "Studio")
-            
+            if not user_info:
+                logger.warning(f"{YELLOW}[!] Profile validation bypassed (empty profile response).{OFF}")
+                self.label = "Studio"
+                self.user_id = None
+                return
+
+            user_obj = user_info.get("user") if isinstance(user_info.get("user"), dict) else {}
+            cred = user_info.get("credential") or user_obj.get("credential") or {}
+            params = cred.get("parameters") if isinstance(cred, dict) else None
+
             # Save the user ID strictly required for favorites synchronization
-            self.user_id = user_info.get("id") or user_info.get("user", {}).get("id")
-            
-            logger.info(f"{GREEN}Logged: OK (Membership: {self.label}){OFF}")
-            
+            self.user_id = user_info.get("id") or user_obj.get("id")
+
+            if isinstance(params, dict) and params:
+                self.label = params.get("short_label") or cred.get("label") or "Studio"
+                logger.info(f"{GREEN}Logged: OK (Membership: {self.label}){OFF}")
+            else:
+                self.label = "Free"
+                logger.warning(f"{YELLOW}Logged: OK (Membership: Free / No active subscription){OFF}")
+                logger.warning(
+                    f"{YELLOW}[!] Warning: No active Qobuz subscription detected. "
+                    f"Qobuz will only return 30s demo samples and full track downloads will fail.{OFF}"
+                )
+
         except requests.exceptions.HTTPError as e:
             if e.response.status_code == 401:
                 print(f"\n{RED}[!] 401 Unauthorized: Your Auth Token is expired or invalid.{OFF}")
@@ -174,8 +190,8 @@ class Client:
                 logger.info(f"{YELLOW}[!] Profile validation bypassed ({e}).{OFF}")
                 self.label = "Studio"
                 self.user_id = None
-        except Exception:
-            logger.info(f"{YELLOW}[!] Profile validation bypassed.{OFF}")
+        except Exception as e:
+            logger.info(f"{YELLOW}[!] Profile validation bypassed ({e}).{OFF}")
             self.label = "Studio"
             self.user_id = None
 
