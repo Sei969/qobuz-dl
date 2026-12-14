@@ -36,7 +36,7 @@ Search, explore, and download Lossless and Hi-Res music from [Qobuz](https://www
 * **Clean Multithreading UI & Context-Aware Logic:** Intelligently switches to a clutter-free, static logging system displaying precise file sizes (MB) during concurrent downloads to prevent terminal visual glitches. Furthermore, the engine becomes **Context-Aware**: if a borderline lyrics match is found during parallel batch downloading, it automatically skips the interactive `[y/N]` prompt to prevent UI deadlocks and thread stalling, ensuring massive discography downloads remain 100% unattended.
 * **Terminal Recovery (Raw Mode Fix):** Resolved a critical UI bug where interrupting the interactive search prompt (`fun` mode) with `CTRL+C` would leave the OS terminal in a broken state. The engine now safely triggers a graceful system exit, restoring the terminal's default line discipline.
 * **Smart Quality Fallback:** Automatically downgrades to the next best available quality if the requested tier is restricted by the server, ensuring your download queue never crashes.
-* **Authentication Bypass:** Log in securely using your browser's **Auth Token** if standard password authentication is blocked. Graciously handles Free/Studio accounts.
+* **Authentication Bypass:** Log in securely using your browser's **Auth Token** if standard password authentication is blocked. Automatically detects account membership (Studio/Sublime vs. Free) and warns immediately if no active paid subscription is found.
 * **Secure Credential Storage (OS Keyring):** Say goodbye to plaintext passwords. Authentication tokens (Qobuz and Genius) are securely encrypted and stored natively in your operating system's credential manager (Windows Credential Manager, macOS Keychain, or Linux Secret Service). **Ultimate Edition Feature:** Native support for headless environments (NAS/Docker/WSL). If the system lacks a secure keyring daemon, the engine provides a robust "Self-Healing" mechanism: it automatically detects the issue and offers a `disable_keyring` flag, allowing secure storage in `config.ini` and preventing persistent '401 Unauthorized' errors.
 * **Anti-Ban Stealth Spoofing:** Modern WAF (Web Application Firewalls) block API requests originating from headless scripts. This engine features full cryptographic stealth spoofing, injecting exact Windows/Chrome Client Hints (`Sec-Ch-Ua`, `Sec-Fetch-Site`) to make your session completely indistinguishable from a legitimate user navigating the Qobuz Web Player, significantly reducing 403 errors and preventing account bans.
 * **Limitless Playlists:** Overcomes Qobuz API restrictions by dynamically paginating chunk requests, allowing you to seamlessly queue and download massive playlists without the standard 50-track bottleneck.
@@ -106,7 +106,7 @@ Say goodbye to messy libraries and corrupted downloads. The downloader now featu
 
 ## 📥 Installation & Setup
 
-> ⚠️ **Requirement:** You need an **active subscription** to Qobuz.
+> ⚠️ **Requirement:** You need an **active paid Qobuz subscription** (Studio or Sublime). Free accounts are not supported for full downloads, Qobuz only serves 30-second demo samples without a paid plan.
 
 ### Option A: 📦 PyPI Package (Recommended for all platforms)
 The easiest and official way to install the Ultimate Edition. Open your terminal and run:
