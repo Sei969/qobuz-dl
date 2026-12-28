@@ -93,6 +93,8 @@ class QobuzDLSettings:
 
         # Seconds to wait between track (and album) downloads; > 0 also disables multithreading
         self.delay = max(0, int(kwargs.get('delay') or 0))
+        # Rate of the exponential distribution for a random wait (overrides delay)
+        self.random_delay = kwargs.get('random_delay')
 
     @staticmethod
     def parse_aliases(value):
@@ -203,6 +205,7 @@ class QobuzDLSettings:
             'multi_value_tags': getattr(arguments, 'multi_value_tags', config.getboolean(section, "multi_value_tags", fallback=False)),
             'disable_smart_truncation': getattr(arguments, 'disable_smart_truncation', config.getboolean(section, "disable_smart_truncation", fallback=False)),
             'delay': getattr(arguments, 'delay', 0),
+            'random_delay': getattr(arguments, 'random_delay', None),
         }
         
         return QobuzDLSettings(**kwargs)
