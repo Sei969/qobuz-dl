@@ -94,7 +94,7 @@ class QobuzDLSettings:
         # Seconds to wait between track (and album) downloads; > 0 also disables multithreading
         self.delay = max(0, int(kwargs.get('delay') or 0))
         # Average seconds of a random wait after each track (overrides delay)
-        self.random_delay = kwargs.get('random_delay')
+        self.random_delay = max(0, float(kwargs.get('random_delay') or 0))
 
     @staticmethod
     def parse_aliases(value):
