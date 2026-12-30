@@ -204,8 +204,12 @@ class QobuzDLSettings:
         ],
             'multi_value_tags': getattr(arguments, 'multi_value_tags', config.getboolean(section, "multi_value_tags", fallback=False)),
             'disable_smart_truncation': getattr(arguments, 'disable_smart_truncation', config.getboolean(section, "disable_smart_truncation", fallback=False)),
-            'delay': getattr(arguments, 'delay', 0),
-            'random_delay': getattr(arguments, 'random_delay', None),
+            'delay': arguments.delay if arguments.delay is not None else config.get(section, "delay", fallback="0"),
+            'random_delay': arguments.random_delay if arguments.random_delay is not None else config.get(section, "random_delay", fallback="0"),
         }
+
+        # An explicit --delay also overrides random_delay from config.ini
+        if arguments.delay is not None and arguments.random_delay is None:
+            kwargs['random_delay'] = 0
         
         return QobuzDLSettings(**kwargs)

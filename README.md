@@ -211,6 +211,13 @@ no_album_version_tag = false
 # Album artist names that mark a compilation (tagged COMPILATION=1, RELEASETYPE compilation).
 # Case-insensitive, comma-separated: add the name Qobuz uses in your language
 various_artists_aliases = various artists, various, va, artistes divers, verschiedene interpreten, varios artistas, artisti vari, vari
+
+# Seconds to wait after each track download (0 = no wait). Any wait also disables multithreading
+delay = 0
+
+# Same, but with a new random time after each track: average in seconds, at most 3 times this value.
+# Takes precedence over 'delay'; the --delay flag overrides both
+random_delay = 0
 ```
 *(Note: If you are upgrading from an older version, the legacy `default_folder` key is still fully supported for backward compatibility.)*
 
