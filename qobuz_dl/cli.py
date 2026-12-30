@@ -280,6 +280,8 @@ def _reset_config(config_file):
     config["qobuz"]["various_artists_aliases"] = DEFAULT_VARIOUS_ARTISTS_ALIASES
     
     config["qobuz"]["max_workers"] = "3"
+    config["qobuz"]["delay"] = "0"
+    config["qobuz"]["random_delay"] = "0"
     config["qobuz"]["user_auth_token"] = ""
     
     with open(config_file, "w", encoding="utf-8") as configfile:

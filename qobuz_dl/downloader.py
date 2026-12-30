@@ -441,7 +441,7 @@ class Download:
         active_workers = int(getattr(self.settings, 'max_workers', 3))
         is_parallel = False
         
-        if delay_time > 0:
+        if delay_time > 0 or getattr(self.settings, 'random_delay', 0) > 0:
             safe_print(f"{YELLOW}[*] Safety Delay active: Multithreading disabled (Sequential mode).{OFF}")
             active_workers = 1
         elif active_workers > 1:
@@ -1012,8 +1012,12 @@ class Download:
 
         delay_time = getattr(self.settings, 'delay', 0)
             
+        mean = getattr(self.settings, 'random_delay', 0)
+        if mean > 0:
+            delay_time = min(random.expovariate(1 / mean), 3 * mean)
+
         if delay_time > 0 and not abort_event.is_set():
-            safe_print(f"{YELLOW}[*] Sleeping for {delay_time} seconds to prevent rate limiting...{OFF}")
+            safe_print(f"{YELLOW}[*] Sleeping for {delay_time:.1f} seconds to prevent rate limiting...{OFF}")
             time.sleep(delay_time)
             
         return True

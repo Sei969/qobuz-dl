@@ -211,6 +211,13 @@ no_album_version_tag = false
 # Album artist names that mark a compilation (tagged COMPILATION=1, RELEASETYPE compilation).
 # Case-insensitive, comma-separated: add the name Qobuz uses in your language
 various_artists_aliases = various artists, various, va, artistes divers, verschiedene interpreten, varios artistas, artisti vari, vari
+
+# Seconds to wait after each track download (0 = no wait). Any wait also disables multithreading
+delay = 0
+
+# Same, but with a new random time after each track: average in seconds, at most 3 times this value.
+# Takes precedence over 'delay'; the --delay flag overrides both
+random_delay = 0
 ```
 *(Note: If you are upgrading from an older version, the legacy `default_folder` key is still fully supported for backward compatibility.)*
 
@@ -239,7 +246,7 @@ usage: python -m qobuz_dl dl [-h] [-d PATH] [-q int] [--albums-only] [--no-m3u] 
                              [--embedded-art-size {50,100,150,300,600,max,org}] 
                              [--saved-art-size {50,100,150,300,600,max,org}] 
                              [--multiple-disc-prefix PREFIX] [--multiple-disc-one-dir] 
-                             [--no-lyrics] [--no-lrc-files] [--synced-only] [--lyrics-sources PROVIDERS] [--overwrite-lyrics] [--native-lang] [--no-credits] [--with-credits] [--booklet-only] [--delay SECONDS] [--playlist-as-albums]
+                             [--no-lyrics] [--no-lrc-files] [--synced-only] [--lyrics-sources PROVIDERS] [--overwrite-lyrics] [--native-lang] [--no-credits] [--with-credits] [--booklet-only] [--delay SECONDS] [--random-delay SECONDS] [--playlist-as-albums]
                              [--no-album-artist-tag] [--no-track-composer-tag] ... 
                              SOURCE [SOURCE ...]
 ```
@@ -292,6 +299,8 @@ python -m qobuz_dl dl https://play.qobuz.com/artist/123456 --filter-label "Deuts
 While the engine natively masks your digital footprint (Stealth Spoofing) to simulate a real Chrome browser, downloading 100 tracks in 10 seconds is still physically impossible for a human and can trigger volume-based bans. Use this command for massive discographies to disable multithreading and add a forced cooldown between tracks, ensuring maximum account safety.
 ```bash
 python -m qobuz_dl dl <URL> --delay 1
+# Random pause after each track, 10 seconds on average and 30 at most
+python -m qobuz_dl dl <URL> --random-delay 10
 ```
 
 **Force Booklets & Credits (Config Override):**

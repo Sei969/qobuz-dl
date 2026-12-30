@@ -300,8 +300,15 @@ def add_common_arg(custom_parser, default_folder, default_quality):
     custom_parser.add_argument(
         "--delay",
         type=int,
-        default=0,
+        default=None,
         help="Wait a specified number of seconds between track downloads to prevent server bans.",
+    )
+    custom_parser.add_argument(
+        "--random-delay",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help="Wait a new random time after each track, SECONDS on average and at most 3 times SECONDS.",
     )
 
     # --- NEW COMMANDS FOR ULTIMATE FEATURES ---
