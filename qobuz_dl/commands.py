@@ -307,8 +307,8 @@ def add_common_arg(custom_parser, default_folder, default_quality):
         "--random-delay",
         type=float,
         default=None,
-        metavar="RATE",
-        help="Wait a new random time after each track (exponential distribution, 1/RATE seconds on average).",
+        metavar="SECONDS",
+        help="Wait a new random time after each track, SECONDS on average and at most 3 times SECONDS.",
     )
 
     # --- NEW COMMANDS FOR ULTIMATE FEATURES ---

@@ -1013,7 +1013,8 @@ class Download:
         delay_time = getattr(self.settings, 'delay', 0)
             
         if self.settings.random_delay:
-            delay_time = random.expovariate(self.settings.random_delay)
+            mean = self.settings.random_delay
+            delay_time = min(random.expovariate(1 / mean), 3 * mean)
 
         if delay_time > 0 and not abort_event.is_set():
             safe_print(f"{YELLOW}[*] Sleeping for {delay_time:.0f} seconds to prevent rate limiting...{OFF}")

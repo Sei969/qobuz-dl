@@ -239,7 +239,7 @@ usage: python -m qobuz_dl dl [-h] [-d PATH] [-q int] [--albums-only] [--no-m3u] 
                              [--embedded-art-size {50,100,150,300,600,max,org}] 
                              [--saved-art-size {50,100,150,300,600,max,org}] 
                              [--multiple-disc-prefix PREFIX] [--multiple-disc-one-dir] 
-                             [--no-lyrics] [--no-lrc-files] [--synced-only] [--lyrics-sources PROVIDERS] [--overwrite-lyrics] [--native-lang] [--no-credits] [--with-credits] [--booklet-only] [--delay SECONDS] [--random-delay RATE] [--playlist-as-albums]
+                             [--no-lyrics] [--no-lrc-files] [--synced-only] [--lyrics-sources PROVIDERS] [--overwrite-lyrics] [--native-lang] [--no-credits] [--with-credits] [--booklet-only] [--delay SECONDS] [--random-delay SECONDS] [--playlist-as-albums]
                              [--no-album-artist-tag] [--no-track-composer-tag] ... 
                              SOURCE [SOURCE ...]
 ```
@@ -292,8 +292,8 @@ python -m qobuz_dl dl https://play.qobuz.com/artist/123456 --filter-label "Deuts
 While the engine natively masks your digital footprint (Stealth Spoofing) to simulate a real Chrome browser, downloading 100 tracks in 10 seconds is still physically impossible for a human and can trigger volume-based bans. Use this command for massive discographies to disable multithreading and add a forced cooldown between tracks, ensuring maximum account safety.
 ```bash
 python -m qobuz_dl dl <URL> --delay 1
-# Random pause after each track, 1/RATE seconds on average
-python -m qobuz_dl dl <URL> --random-delay 0.1
+# Random pause after each track, 10 seconds on average and 30 at most
+python -m qobuz_dl dl <URL> --random-delay 10
 ```
 
 **Force Booklets & Credits (Config Override):**
